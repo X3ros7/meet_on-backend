@@ -2,8 +2,13 @@ import uuid
 
 from fastapi import APIRouter, Depends, Response, status
 
-from app.deps import CurrentUser, SessionDep, get_current_user
-from app.schemas.conference import ConferenceCreate, ConferenceOut, ConferenceUpdate
+from app.deps import CurrentUser, LiveKitDep, SessionDep, SettingsDep, get_current_user
+from app.schemas.conference import (
+    ConferenceCreate,
+    ConferenceOut,
+    ConferenceUpdate,
+    LiveKitTokenOut,
+)
 from app.services import conferences as conferences_service
 
 router = APIRouter(
@@ -41,6 +46,21 @@ async def leave_conference(
     return ConferenceOut.model_validate(conference)
 
 
+@router.post("/{conference_id}/token", response_model=LiveKitTokenOut)
+async def conference_token(
+    conference_id: uuid.UUID, user: CurrentUser, session: SessionDep, settings: SettingsDep
+) -> LiveKitTokenOut:
+    return await conferences_service.issue_livekit_token(session, settings, conference_id, user)
+
+
+@router.post("/{conference_id}/end", response_model=ConferenceOut)
+async def end_conference(
+    conference_id: uuid.UUID, user: CurrentUser, session: SessionDep, livekit: LiveKitDep
+) -> ConferenceOut:
+    conference = await conferences_service.end_conference(session, livekit, conference_id, user)
+    return ConferenceOut.model_validate(conference)
+
+
 @router.patch("/{conference_id}", response_model=ConferenceOut)
 async def update_conference(
     conference_id: uuid.UUID, body: ConferenceUpdate, user: CurrentUser, session: SessionDep
@@ -53,7 +73,7 @@ async def update_conference(
 
 @router.delete("/{conference_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_conference(
-    conference_id: uuid.UUID, user: CurrentUser, session: SessionDep
+    conference_id: uuid.UUID, user: CurrentUser, session: SessionDep, livekit: LiveKitDep
 ) -> Response:
-    await conferences_service.delete_conference(session, conference_id, user)
+    await conferences_service.delete_conference(session, livekit, conference_id, user)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

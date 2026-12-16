@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.errors import account_blocked, forbidden, not_authenticated
+from app.livekit.client import LiveKitClient
 from app.models import User
 from app.redis import get_redis
 from app.security import decode_token
@@ -18,6 +19,13 @@ from app.services.sessions import SessionStore
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 RedisDep = Annotated[Redis, Depends(get_redis)]
+
+
+def get_livekit(settings: SettingsDep) -> LiveKitClient:
+    return LiveKitClient(settings)
+
+
+LiveKitDep = Annotated[LiveKitClient, Depends(get_livekit)]
 
 _bearer = HTTPBearer(auto_error=False)
 

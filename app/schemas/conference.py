@@ -34,3 +34,11 @@ class ConferenceCreate(CamelModel):
 
 class ConferenceUpdate(CamelModel):
     reminder_enabled: bool | None = None
+
+
+class LiveKitTokenOut(CamelModel):
+    token: str
+    url: str
+    room_name: str
+    identity: str
+    expires_at: datetime
