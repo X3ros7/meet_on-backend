@@ -96,6 +96,9 @@ CI (`.github/workflows/ci.yml`): lint, migrations (upgrade, check, downgrade) an
 | `NOTIFICATION_MAX_ATTEMPTS` | 5 | Delivery attempts before `failed` |
 | `SMS_DAILY_LIMIT` | 20 | SMS per user per day |
 | `APP_NAME` | `MeetOn` | Name used in messages |
+| `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | empty | See Video conferences, set all three or none |
+| `LIVEKIT_API_URL` | derived from `LIVEKIT_URL` | Server API address when it differs from the public one |
+| `LIVEKIT_TOKEN_TTL_SECONDS` | 7200 | Lifetime of a join token |
 
 ## Reminders (email and SMS)
 
@@ -129,6 +132,45 @@ The `console` backends only write the message to the worker log, which is enough
 
 Run the worker locally with `uv run python -m app.worker`.
 
+## Video conferences (LiveKit)
+
+Media goes through LiveKit; the backend issues join tokens, closes rooms and keeps the participant list in sync. LiveKit Cloud and a self-hosted server use the same settings.
+
+Flow for a client:
+
+1. `POST /conferences/{id}/token` for a live conference returns `{ token, url, roomName, identity, expiresAt }`.
+2. Connect a LiveKit SDK (`livekit_client` for Flutter) to `url` with `token`.
+3. The host (or an admin) can call `POST /conferences/{id}/end`. The conference becomes `ended` and the room is closed, which disconnects everyone. Deleting a conference closes its room too.
+
+The room name is `conference-<conference id>` and the participant identity is the user id. Hosts and admins join as room admins. A token never outlives `endAt`.
+
+Participants: the webhook `POST /livekit/webhook` (signature checked with the API secret) adds and removes users in `participantIds` on `participant_joined`, `participant_left` and `room_finished`. The existing `join` and `leave` calls keep working.
+
+LiveKit Cloud: create a project, then set in `.env`
+
+```
+LIVEKIT_URL=wss://<project>.livekit.cloud
+LIVEKIT_API_KEY=...
+LIVEKIT_API_SECRET=...
+```
+
+and add `https://<public api host>/api/livekit/webhook` in the project settings under Webhooks.
+
+Self-hosted, in Docker Compose (service `livekit`, enabled by a profile):
+
+```
+LIVEKIT_URL=ws://localhost:7880
+LIVEKIT_API_URL=http://livekit:7880
+LIVEKIT_API_KEY=devkey
+LIVEKIT_API_SECRET=<random string of at least 32 characters>
+```
+
+```sh
+docker compose --profile livekit up --build
+```
+
+Compose configures the webhook automatically. For a phone or another machine set `LIVEKIT_NODE_IP` to the host LAN address and `LIVEKIT_URL` to the same address. Without these variables the token endpoint answers `503 livekitNotConfigured` and the rest of the API is unaffected.
+
 ## Auth
 
 - `POST /auth/login` and `POST /auth/register` return `{ token, refreshToken, user }`. `token` is a short-lived JWT used as `Authorization: Bearer <token>`.
@@ -139,7 +181,7 @@ Run the worker locally with `uv run python -m app.worker`.
 
 ## Endpoints
 
-All paths are under `/api`. JSON uses camelCase. Errors have the shape `{ "message": "...", "code": "..." }`, where `code` matches the frontend `AppError` names (`invalidCredentials`, `accountBlocked`, `emailTaken`, `emailInUse`, `notAuthenticated`, `userNotFound`, `conferenceNotFound`, `conferenceNotStarted`, `endBeforeStart`) plus `forbidden`, `conferenceEnded`, `eventNotFound`, `cannotModifySelf`, `tooManyAttempts`, `validation`.
+All paths are under `/api`. JSON uses camelCase. Errors have the shape `{ "message": "...", "code": "..." }`, where `code` matches the frontend `AppError` names (`invalidCredentials`, `accountBlocked`, `emailTaken`, `emailInUse`, `notAuthenticated`, `userNotFound`, `conferenceNotFound`, `conferenceNotStarted`, `endBeforeStart`) plus `forbidden`, `conferenceEnded`, `eventNotFound`, `cannotModifySelf`, `tooManyAttempts`, `phoneRequired`, `livekitNotConfigured`, `invalidWebhook`, `validation`.
 
 | Method | Path | Description |
 | --- | --- | --- |
@@ -160,6 +202,9 @@ All paths are under `/api`. JSON uses camelCase. Errors have the shape `{ "messa
 | POST | `/conferences` | Create; no `startAt` or past `startAt` starts it immediately |
 | POST | `/conferences/{id}/join` | Join a live conference |
 | POST | `/conferences/{id}/leave` | Leave |
+| POST | `/conferences/{id}/token` | LiveKit join token for a live conference |
+| POST | `/conferences/{id}/end` | End now and close the room (host or admin) |
+| POST | `/livekit/webhook` | LiveKit webhook, signed by LiveKit |
 | PATCH | `/conferences/{id}` | Set `reminderEnabled` (host or admin) |
 | DELETE | `/conferences/{id}` | Delete (host or admin) |
 | GET | `/events?userId=` | Own events, any user's for admin |
