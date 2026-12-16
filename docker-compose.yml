@@ -104,9 +104,9 @@ services:
           tcp_port: 7881
           udp_port: 7882
         keys:
-          ${LIVEKIT_API_KEY:?set LIVEKIT_API_KEY in .env}: ${LIVEKIT_API_SECRET:?set LIVEKIT_API_SECRET in .env}
+          ${LIVEKIT_API_KEY:-devkey}: ${LIVEKIT_API_SECRET:-}
         webhook:
-          api_key: ${LIVEKIT_API_KEY}
+          api_key: ${LIVEKIT_API_KEY:-devkey}
           urls:
             - http://api:8080/api/livekit/webhook
 
