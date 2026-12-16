@@ -90,6 +90,44 @@ CI (`.github/workflows/ci.yml`): lint, migrations (upgrade, check, downgrade) an
 | `CORS_ORIGINS` | `*` | Comma separated list |
 | `RUN_MIGRATIONS` | true | Docker entrypoint only |
 | `SEED_DEMO_DATA` | false | Docker entrypoint only, skipped when users exist |
+| `EMAIL_BACKEND`, `SMS_BACKEND` | `console` | See Reminders |
+| `WORKER_POLL_INTERVAL_SECONDS` | 15 | Worker polling period |
+| `WORKER_BATCH_SIZE` | 50 | Notifications per worker cycle |
+| `NOTIFICATION_MAX_ATTEMPTS` | 5 | Delivery attempts before `failed` |
+| `SMS_DAILY_LIMIT` | 20 | SMS per user per day |
+| `APP_NAME` | `MeetOn` | Name used in messages |
+
+## Reminders (email and SMS)
+
+Every user gets reminders for events in their personal calendar. Settings are per user:
+
+| Field | Default | Description |
+| --- | --- | --- |
+| `notifyEmail` | true | Send reminders to the account email |
+| `notifySms` | false | Send reminders by SMS, needs `phone` |
+| `phone` | null | International format, for example `+380671234567` (spaces, dashes and brackets are stripped) |
+| `reminderMinutes` | 30 | How long before the event to remind, 1 to 10080 |
+| `locale` | `uk` | Message language, `uk` or `en` |
+| `timezone` | `UTC` | IANA timezone used for the time in messages, for example `Europe/Kyiv` |
+
+`GET` and `PATCH /users/me/notification-settings` read and change them. Changing settings reschedules reminders for all future events. Already sent reminders are never repeated.
+
+How it works:
+
+- Creating an event writes one row per enabled channel to the `notifications` table with the time to send. An event that starts inside the reminder window is sent immediately; events in the past are ignored. Deleting an event or a user removes pending rows.
+- A separate `worker` process (`python -m app.worker`, a service in `docker-compose.yml`) polls the table every `WORKER_POLL_INTERVAL_SECONDS`, takes due rows with `FOR UPDATE SKIP LOCKED` (several workers can run side by side) and sends them.
+- A failed send is retried with exponential backoff (2, 4, 8, 16 minutes) up to `NOTIFICATION_MAX_ATTEMPTS`, then the row becomes `failed`. Rows are skipped when the event is already over, the phone is missing or the user's daily SMS limit (`SMS_DAILY_LIMIT`, counted in Redis) is reached, and cancelled when the user is blocked or disabled the channel.
+
+Providers are chosen by configuration:
+
+| Variable | Values | Notes |
+| --- | --- | --- |
+| `EMAIL_BACKEND` | `console` (default), `smtp` | `smtp` needs `SMTP_HOST` and `SMTP_FROM`, optionally `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_PORT`, `SMTP_STARTTLS`, `SMTP_USE_TLS` |
+| `SMS_BACKEND` | `console` (default), `twilio` | `twilio` needs `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM_NUMBER` or `TWILIO_MESSAGING_SERVICE_SID` |
+
+The `console` backends only write the message to the worker log, which is enough for local development. Phone numbers are not verified yet, so before enabling SMS in production add confirmation by a code.
+
+Run the worker locally with `uv run python -m app.worker`.
 
 ## Auth
 
@@ -111,6 +149,8 @@ All paths are under `/api`. JSON uses camelCase. Errors have the shape `{ "messa
 | POST | `/auth/logout` | Revoke session |
 | GET | `/users/me` | Current user |
 | PATCH | `/users/me` | Update `name`, `email`, `bio` |
+| GET | `/users/me/notification-settings` | Reminder settings |
+| PATCH | `/users/me/notification-settings` | Update reminder settings |
 | DELETE | `/users/me` | Delete account with its events and hosted conferences |
 | GET | `/admin/users` | List users (admin) |
 | POST | `/admin/users` | Create user (admin) |
@@ -131,4 +171,4 @@ Notes:
 
 - Scheduled conferences become `live` once `startAt` passes, and live conferences with `endAt` become `ended`. This happens on read.
 - Datetimes are returned in UTC with a `Z` suffix. Input without a timezone is treated as UTC, so the client should send `toUtc().toIso8601String()` and call `toLocal()` when displaying.
-- `reminderEnabled` is stored only; no reminder emails are sent yet.
+- Conference `reminderEnabled` is stored only; reminders are sent for personal calendar events.
