@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     app_name: str = "MeetOn"
 
     email_backend: Literal["console", "smtp"] = "console"
-    sms_backend: Literal["console", "twilio"] = "console"
+    sms_backend: Literal["console", "clicksend"] = "console"
     smtp_host: str | None = None
     smtp_port: int = 587
     smtp_username: str | None = None
@@ -31,10 +31,9 @@ class Settings(BaseSettings):
     smtp_from: str | None = None
     smtp_starttls: bool = True
     smtp_use_tls: bool = False
-    twilio_account_sid: str | None = None
-    twilio_auth_token: SecretStr | None = None
-    twilio_from_number: str | None = None
-    twilio_messaging_service_sid: str | None = None
+    clicksend_username: str | None = None
+    clicksend_api_key: SecretStr | None = None
+    clicksend_from: str | None = None
 
     livekit_url: str | None = None
     livekit_api_url: str | None = None
@@ -61,13 +60,12 @@ class Settings(BaseSettings):
     def check_notification_backends(self) -> Self:
         if self.email_backend == "smtp" and not (self.smtp_host and self.smtp_from):
             raise ValueError("SMTP_HOST and SMTP_FROM are required when EMAIL_BACKEND=smtp")
-        if self.sms_backend == "twilio":
-            has_sender = self.twilio_from_number or self.twilio_messaging_service_sid
-            if not (self.twilio_account_sid and self.twilio_auth_token and has_sender):
-                raise ValueError(
-                    "TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_FROM_NUMBER "
-                    "(or TWILIO_MESSAGING_SERVICE_SID) are required when SMS_BACKEND=twilio"
-                )
+        if self.sms_backend == "clicksend" and not (
+            self.clicksend_username and self.clicksend_api_key
+        ):
+            raise ValueError(
+                "CLICKSEND_USERNAME and CLICKSEND_API_KEY are required when SMS_BACKEND=clicksend"
+            )
         return self
 
     @model_validator(mode="after")
