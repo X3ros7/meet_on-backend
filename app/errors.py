@@ -22,6 +22,8 @@ class ErrorCode(StrEnum):
     cannot_modify_self = "cannotModifySelf"
     too_many_attempts = "tooManyAttempts"
     phone_required = "phoneRequired"
+    livekit_not_configured = "livekitNotConfigured"
+    invalid_webhook = "invalidWebhook"
     validation = "validation"
     not_found = "notFound"
     server = "server"
@@ -129,3 +131,11 @@ def too_many_attempts() -> AppError:
 
 def phone_required() -> AppError:
     return AppError(422, ErrorCode.phone_required, "Phone number is required for SMS notifications")
+
+
+def livekit_not_configured() -> AppError:
+    return AppError(503, ErrorCode.livekit_not_configured, "Video conferencing is not configured")
+
+
+def invalid_webhook() -> AppError:
+    return AppError(401, ErrorCode.invalid_webhook, "Invalid webhook signature")

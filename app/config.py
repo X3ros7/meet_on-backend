@@ -36,6 +36,12 @@ class Settings(BaseSettings):
     twilio_from_number: str | None = None
     twilio_messaging_service_sid: str | None = None
 
+    livekit_url: str | None = None
+    livekit_api_url: str | None = None
+    livekit_api_key: str | None = None
+    livekit_api_secret: SecretStr | None = None
+    livekit_token_ttl_seconds: int = Field(default=7200, ge=60)
+
     worker_poll_interval_seconds: int = Field(default=15, ge=1)
     worker_batch_size: int = Field(default=50, ge=1)
     notification_max_attempts: int = Field(default=5, ge=1)
@@ -63,6 +69,32 @@ class Settings(BaseSettings):
                     "(or TWILIO_MESSAGING_SERVICE_SID) are required when SMS_BACKEND=twilio"
                 )
         return self
+
+    @model_validator(mode="after")
+    def check_livekit(self) -> Self:
+        provided = [
+            bool(self.livekit_url),
+            bool(self.livekit_api_key),
+            bool(self.livekit_api_secret),
+        ]
+        if any(provided) and not all(provided):
+            raise ValueError(
+                "LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET must be set together"
+            )
+        if self.livekit_url and not self.livekit_url.startswith(("ws://", "wss://")):
+            raise ValueError("LIVEKIT_URL must start with ws:// or wss://")
+        return self
+
+    @property
+    def livekit_enabled(self) -> bool:
+        return bool(self.livekit_url and self.livekit_api_key and self.livekit_api_secret)
+
+    @property
+    def livekit_server_url(self) -> str:
+        if self.livekit_api_url:
+            return self.livekit_api_url.rstrip("/")
+        url = (self.livekit_url or "").rstrip("/")
+        return url.replace("wss://", "https://", 1).replace("ws://", "http://", 1)
 
 
 @lru_cache
