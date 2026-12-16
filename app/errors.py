@@ -21,6 +21,7 @@ class ErrorCode(StrEnum):
     end_before_start = "endBeforeStart"
     cannot_modify_self = "cannotModifySelf"
     too_many_attempts = "tooManyAttempts"
+    phone_required = "phoneRequired"
     validation = "validation"
     not_found = "notFound"
     server = "server"
@@ -124,3 +125,7 @@ def cannot_modify_self() -> AppError:
 
 def too_many_attempts() -> AppError:
     return AppError(429, ErrorCode.too_many_attempts, "Too many failed attempts, try again later")
+
+
+def phone_required() -> AppError:
+    return AppError(422, ErrorCode.phone_required, "Phone number is required for SMS notifications")

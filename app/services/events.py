@@ -3,9 +3,10 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.errors import end_before_start, event_not_found, forbidden
+from app.errors import end_before_start, event_not_found, forbidden, user_not_found
 from app.models import CalendarEvent, User
 from app.schemas.event import EventCreate
+from app.services import notifications as notifications_service
 
 
 def _ensure_access(actor: User, owner_id: uuid.UUID) -> None:
@@ -31,6 +32,9 @@ async def create_event(session: AsyncSession, actor: User, data: EventCreate) ->
     _ensure_access(actor, owner_id)
     if data.end <= data.start:
         raise end_before_start()
+    owner = actor if owner_id == actor.id else await session.get(User, owner_id)
+    if owner is None:
+        raise user_not_found()
     event = CalendarEvent(
         owner_id=owner_id,
         title=data.title,
@@ -39,6 +43,8 @@ async def create_event(session: AsyncSession, actor: User, data: EventCreate) ->
         end_at=data.end,
     )
     session.add(event)
+    await session.flush()
+    notifications_service.schedule_for_event(session, owner, event)
     await session.commit()
     return event
 
