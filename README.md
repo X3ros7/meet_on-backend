@@ -126,7 +126,7 @@ Providers are chosen by configuration:
 | Variable | Values | Notes |
 | --- | --- | --- |
 | `EMAIL_BACKEND` | `console` (default), `smtp` | `smtp` needs `SMTP_HOST` and `SMTP_FROM`, optionally `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_PORT`, `SMTP_STARTTLS`, `SMTP_USE_TLS` |
-| `SMS_BACKEND` | `console` (default), `twilio` | `twilio` needs `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM_NUMBER` or `TWILIO_MESSAGING_SERVICE_SID` |
+| `SMS_BACKEND` | `console` (default), `twilio`, `clicksend` | `twilio` needs `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM_NUMBER` or `TWILIO_MESSAGING_SERVICE_SID`; `clicksend` needs `CLICKSEND_USERNAME` and `CLICKSEND_API_KEY`, optionally `CLICKSEND_FROM` (sender name) |
 
 The `console` backends only write the message to the worker log, which is enough for local development. Phone numbers are not verified yet, so before enabling SMS in production add confirmation by a code.
 
